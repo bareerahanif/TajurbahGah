@@ -257,7 +257,14 @@ public class PracticalUI : MonoBehaviour
 
     public void SetStep(int step, int total, string title, string body)
     {
+        bool newStep = step != _sStep || title != _sTitle;
         _hasStep = true; _sStep = step; _sTotal = total; _sTitle = title; _sBody = body;
+        if (newStep && _bottomGroup && _hud && _hud.gameObject.activeInHierarchy)
+        {
+            if (_cardHidden) SetCardHidden(false);          // a new step: show the instructions again
+            if (_cardFade != null) StopCoroutine(_cardFade);
+            _cardFade = StartCoroutine(FadeCard());
+        }
         _stepLabel.text = $"STEP {step} OF {total}";
         _stepTitle.text = title;
         _stepBody.text = body;
@@ -453,55 +460,65 @@ public class PracticalUI : MonoBehaviour
         _hudGroup = _hud.gameObject.AddComponent<CanvasGroup>();
     }
 
+    /// <summary>HUD panels are a little see-through so the lab shows behind them.</summary>
+    Color HudPanel => new Color(panelColor.r, panelColor.g, panelColor.b, panelColor.a * 0.82f);
+
+    static void AddShadow(Graphic g)
+    {
+        var sh = g.gameObject.AddComponent<Shadow>();
+        sh.effectColor = new Color(0f, 0f, 0f, 0.22f);
+        sh.effectDistance = new Vector2(0f, -4f);
+    }
+
     void BuildTopBar()
     {
         // Title chip (top left)
-        var chip = NewPanel("TitleChip", _hud, panelColor);
+        var chip = NewPanel("TitleChip", _hud, HudPanel);
+        AddShadow(chip);
         var crt = chip.rectTransform;
         crt.anchorMin = crt.anchorMax = new Vector2(0, 1);
         crt.pivot = new Vector2(0, 1);
-        crt.anchoredPosition = new Vector2(28, -24);
+        crt.anchoredPosition = new Vector2(24, -20);
         var h = chip.gameObject.AddComponent<HorizontalLayoutGroup>();
-        h.padding = new RectOffset(30, 30, 16, 16);
+        h.padding = new RectOffset(24, 24, 12, 12);
         h.childControlWidth = h.childControlHeight = true;
         h.childForceExpandWidth = h.childForceExpandHeight = false;
         var fit = chip.gameObject.AddComponent<ContentSizeFitter>();
         fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        NewText("Title", chip.transform, practicalTitle, 28, textMain, FontStyles.Bold);
+        NewText("Title", chip.transform, practicalTitle, 24, textMain, FontStyles.Bold);
 
         // Buttons (top right)
         var row = NewRect("TopButtons", _hud);
         row.anchorMin = row.anchorMax = new Vector2(1, 1);
         row.pivot = new Vector2(1, 1);
-        row.anchoredPosition = new Vector2(-28, -24);
+        row.anchoredPosition = new Vector2(-24, -20);
         var hl = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-        hl.spacing = 12;
+        hl.spacing = 10;
         hl.childControlWidth = hl.childControlHeight = true;
         hl.childForceExpandWidth = hl.childForceExpandHeight = false;
         var rf = row.gameObject.AddComponent<ContentSizeFitter>();
         rf.horizontalFit = rf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-        MakeButton("ThemeBtn", row, "Theme", panelColor, 150, 72, () => OpenThemePicker(Origin.Hud));
-        MakeButton("ProcedureBtn", row, "Procedure", panelColor, 240, 72, () => OpenProcedure(false));
-        MakeButton("RestartBtn", row, "Restart", panelColor, 170, 72, () => AskRestart(false));
-        MakeButton("PauseBtn", row, "Pause", panelColor, 150, 72, OpenPause);
-        MakeButton("EndBtn", row, "End", danger, 130, 72, () => AskEnd(false));
+        AddShadow(MakeButton("ThemeBtn", row, "Theme", HudPanel, 128, 60, () => OpenThemePicker(Origin.Hud), 26).targetGraphic);
+        AddShadow(MakeButton("ProcedureBtn", row, "Procedure", HudPanel, 196, 60, () => OpenProcedure(false), 26).targetGraphic);
+        AddShadow(MakeButton("RestartBtn", row, "Restart", HudPanel, 146, 60, () => AskRestart(false), 26).targetGraphic);
+        AddShadow(MakeButton("PauseBtn", row, "Pause", HudPanel, 128, 60, OpenPause, 26).targetGraphic);
+        AddShadow(MakeButton("EndBtn", row, "End", danger, 104, 60, () => AskEnd(false), 26).targetGraphic);
 
         // Zoom buttons (right edge, middle)
         _zoomCol = NewRect("ZoomButtons", _hud);
         _zoomCol.anchorMin = _zoomCol.anchorMax = new Vector2(1, 0.62f);
         _zoomCol.pivot = new Vector2(1, 0.5f);
-        _zoomCol.anchoredPosition = new Vector2(-28, 0);
+        _zoomCol.anchoredPosition = new Vector2(-24, 0);
         var zv = _zoomCol.gameObject.AddComponent<VerticalLayoutGroup>();
-        zv.spacing = 12;
+        zv.spacing = 10;
         zv.childControlWidth = zv.childControlHeight = true;
         zv.childForceExpandWidth = zv.childForceExpandHeight = false;
         var zf = _zoomCol.gameObject.AddComponent<ContentSizeFitter>();
         zf.horizontalFit = zf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        MakeButton("ZoomIn", _zoomCol, "+", panelColor, 96, 96, () => ZoomPressed?.Invoke(1));
-        MakeButton("ZoomOut", _zoomCol, "\u2212", panelColor, 96, 96, () => ZoomPressed?.Invoke(-1));
-        var fitBtn = MakeButton("ZoomFit", _zoomCol, "Fit", panelColor, 96, 80, () => ZoomPressed?.Invoke(0));
-        fitBtn.GetComponentInChildren<TextMeshProUGUI>().fontSize = 26;
+        AddShadow(MakeButton("ZoomIn", _zoomCol, "+", HudPanel, 76, 76, () => ZoomPressed?.Invoke(1), 32).targetGraphic);
+        AddShadow(MakeButton("ZoomOut", _zoomCol, "\u2212", HudPanel, 76, 76, () => ZoomPressed?.Invoke(-1), 32).targetGraphic);
+        AddShadow(MakeButton("ZoomFit", _zoomCol, "Fit", HudPanel, 76, 60, () => ZoomPressed?.Invoke(0), 22).targetGraphic);
         _zoomCol.gameObject.SetActive(showZoomButtons);
     }
 
@@ -511,45 +528,58 @@ public class PracticalUI : MonoBehaviour
         if (_zoomCol) _zoomCol.gameObject.SetActive(show);
     }
 
+    RectTransform _bottomCol, _tipStrip, _instructionCard;
+    CanvasGroup _bottomGroup;
+    Button _cardToggle;
+    TextMeshProUGUI _cardToggleLabel;
+    bool _cardHidden;
+    Coroutine _cardFade;
+
     void BuildBottom()
     {
         var col = NewRect("Bottom", _hud);
+        _bottomCol = col;
         col.anchorMin = col.anchorMax = new Vector2(0.5f, 0);
         col.pivot = new Vector2(0.5f, 0);
-        col.anchoredPosition = new Vector2(0, 26);
-        col.sizeDelta = new Vector2(1560, 0);
+        col.anchoredPosition = new Vector2(0, 22);
+        col.sizeDelta = new Vector2(1400, 0);
         var v = col.gameObject.AddComponent<VerticalLayoutGroup>();
-        v.spacing = 12;
+        v.spacing = 10;
         v.childControlWidth = v.childControlHeight = true;
         v.childForceExpandWidth = true;
         v.childForceExpandHeight = false;
         col.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        _bottomGroup = col.gameObject.AddComponent<CanvasGroup>();
 
         // ---- tip strip ----
-        var tip = NewPanel("TipStrip", col, panelColor);
+        var tip = NewPanel("TipStrip", col, HudPanel);
+        _tipStrip = tip.rectTransform;
+        AddShadow(tip);
         var th = tip.gameObject.AddComponent<HorizontalLayoutGroup>();
-        th.padding = new RectOffset(16, 28, 14, 14);
-        th.spacing = 20;
+        th.padding = new RectOffset(12, 22, 10, 10);
+        th.spacing = 16;
         th.childAlignment = TextAnchor.MiddleLeft;
         th.childControlWidth = th.childControlHeight = true;
         th.childForceExpandWidth = th.childForceExpandHeight = false;
 
         _tipChip = NewPanel("Chip", tip.transform, tipColor);
         var chipLE = _tipChip.gameObject.AddComponent<LayoutElement>();
-        chipLE.preferredWidth = chipLE.minWidth = 170;
-        chipLE.preferredHeight = chipLE.minHeight = 50;
-        _tipChipText = NewText("ChipText", _tipChip.transform, "TIP", 24, new Color32(20, 26, 38, 255), FontStyles.Bold, TextAlignmentOptions.Center);
-        _tipChipText.characterSpacing = 6;
+        chipLE.preferredWidth = chipLE.minWidth = 140;
+        chipLE.preferredHeight = chipLE.minHeight = 40;
+        _tipChipText = NewText("ChipText", _tipChip.transform, "TIP", 20, new Color32(20, 26, 38, 255), FontStyles.Bold, TextAlignmentOptions.Center);
+        _tipChipText.characterSpacing = 5;
         Stretch(_tipChipText.rectTransform);
 
-        _tipText = NewText("TipText", tip.transform, "", 28, textMain);
+        _tipText = NewText("TipText", tip.transform, "", 24, textMain);
         _tipText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
 
         // ---- instruction card ----
-        var card = NewPanel("InstructionCard", col, panelColor);
+        var card = NewPanel("InstructionCard", col, HudPanel);
+        _instructionCard = card.rectTransform;
+        AddShadow(card);
         var ch = card.gameObject.AddComponent<HorizontalLayoutGroup>();
-        ch.padding = new RectOffset(40, 32, 30, 30);
-        ch.spacing = 36;
+        ch.padding = new RectOffset(22, 24, 20, 20);
+        ch.spacing = 22;
         ch.childAlignment = TextAnchor.MiddleLeft;
         ch.childControlWidth = ch.childControlHeight = true;
         ch.childForceExpandWidth = ch.childForceExpandHeight = false;
@@ -557,14 +587,12 @@ public class PracticalUI : MonoBehaviour
         var bar = NewPanel("AccentBar", card.transform, accent);
         bar.pixelsPerUnitMultiplier = 6f;
         var barLE = bar.gameObject.AddComponent<LayoutElement>();
-        barLE.preferredWidth = barLE.minWidth = 8;
-        barLE.minHeight = 150;
-        ch.padding = new RectOffset(28, 32, 30, 30);
-        ch.spacing = 28;
+        barLE.preferredWidth = barLE.minWidth = 6;
+        barLE.minHeight = 60;
 
         var left = NewRect("Text", card.transform);
         var lv = left.gameObject.AddComponent<VerticalLayoutGroup>();
-        lv.spacing = 10;
+        lv.spacing = 6;
         lv.childControlWidth = lv.childControlHeight = true;
         lv.childForceExpandWidth = true;
         lv.childForceExpandHeight = false;
@@ -572,34 +600,78 @@ public class PracticalUI : MonoBehaviour
         leftLE.flexibleWidth = 1;
         leftLE.minHeight = 0;
 
-        _stepLabel = NewText("StepLabel", left, "STEP 1 OF 5", 24, accent, FontStyles.Bold);
-        _stepLabel.characterSpacing = 6;
-        _stepTitle = NewText("StepTitle", left, "", 42, textMain, FontStyles.Bold);
-        _stepBody = NewText("StepBody", left, "", 32, textMuted);
+        _stepLabel = NewText("StepLabel", left, "STEP 1 OF 5", 20, accent, FontStyles.Bold);
+        _stepLabel.characterSpacing = 5;
+        _stepTitle = NewText("StepTitle", left, "", 34, textMain, FontStyles.Bold);
+        _stepBody = NewText("StepBody", left, "", 26, textMuted);
 
         var prog = NewRect("Progress", left);
         var ph = prog.gameObject.AddComponent<HorizontalLayoutGroup>();
-        ph.spacing = 10;
+        ph.spacing = 8;
         ph.childControlWidth = ph.childControlHeight = true;
         ph.childForceExpandWidth = true;
         ph.childForceExpandHeight = true;
         var progLE = prog.gameObject.AddComponent<LayoutElement>();
-        progLE.preferredHeight = progLE.minHeight = 10;
+        progLE.preferredHeight = progLE.minHeight = 8;
         _progressParent = prog;
 
         var right = NewRect("Buttons", card.transform);
         var rv = right.gameObject.AddComponent<VerticalLayoutGroup>();
-        rv.spacing = 14;
+        rv.spacing = 10;
         rv.childAlignment = TextAnchor.MiddleCenter;
         rv.childControlWidth = rv.childControlHeight = true;
         rv.childForceExpandWidth = true;
         rv.childForceExpandHeight = false;
         var rightLE = right.gameObject.AddComponent<LayoutElement>();
-        rightLE.preferredWidth = rightLE.minWidth = 240;
+        rightLE.preferredWidth = rightLE.minWidth = 210;
 
-        _nextBtn = MakeButton("NextBtn", right, "Next", accent, 240, 88, () => NextPressed?.Invoke());
+        _nextBtn = MakeButton("NextBtn", right, "Next", accent, 210, 72, () => NextPressed?.Invoke(), 28);
         _nextLabel = _nextBtn.GetComponentInChildren<TextMeshProUGUI>();
-        _backBtn = MakeButton("BackBtn", right, "Back", panelLight, 240, 70, () => BackPressed?.Invoke());
+        _backBtn = MakeButton("BackBtn", right, "Back", panelLight, 210, 56, () => BackPressed?.Invoke(), 24);
+
+        // ---- hide / show button, sitting just above the top-right corner of the card ----
+        _cardToggle = MakeButton("CardToggle", col, "Hide  \u25BC", HudPanel, 170, 46, ToggleCard, 22);
+        var tle = _cardToggle.GetComponent<LayoutElement>();
+        tle.ignoreLayout = true;
+        var trt = (RectTransform)_cardToggle.transform;
+        trt.anchorMin = trt.anchorMax = new Vector2(1, 1);
+        trt.pivot = new Vector2(1, 0);
+        trt.sizeDelta = new Vector2(170, 46);
+        trt.anchoredPosition = new Vector2(0, 8);
+        _cardToggleLabel = _cardToggle.GetComponentInChildren<TextMeshProUGUI>();
+        AddShadow(_cardToggle.targetGraphic);
+    }
+
+    /// <summary>Collapse or expand the tip strip and instruction card, to see more of the scene.</summary>
+    public void ToggleCard() => SetCardHidden(!_cardHidden);
+
+    public void SetCardHidden(bool hidden)
+    {
+        _cardHidden = hidden;
+        if (_tipStrip) _tipStrip.gameObject.SetActive(!hidden);
+        if (_instructionCard) _instructionCard.gameObject.SetActive(!hidden);
+        if (_cardToggleLabel) _cardToggleLabel.text = hidden ? "Show steps  \u25B2" : "Hide  \u25BC";
+        if (_cardToggle)
+        {
+            var trt = (RectTransform)_cardToggle.transform;
+            trt.sizeDelta = new Vector2(hidden ? 230 : 170, 46);
+        }
+    }
+
+    IEnumerator FadeCard()
+    {
+        float t = 0f;
+        while (t < 0.25f)
+        {
+            t += Time.unscaledDeltaTime;
+            float e = Mathf.SmoothStep(0f, 1f, t / 0.25f);
+            _bottomGroup.alpha = Mathf.Lerp(0.25f, 1f, e);
+            _bottomCol.anchoredPosition = new Vector2(0, Mathf.Lerp(10f, 22f, e));
+            yield return null;
+        }
+        _bottomGroup.alpha = 1f;
+        _bottomCol.anchoredPosition = new Vector2(0, 22);
+        _cardFade = null;
     }
 
     RectTransform _progressParent;
@@ -944,7 +1016,7 @@ public class PracticalUI : MonoBehaviour
         return t;
     }
 
-    Button MakeButton(string name, Transform parent, string label, Color bg, float width, float height, UnityAction onClick)
+    Button MakeButton(string name, Transform parent, string label, Color bg, float width, float height, UnityAction onClick, float fontSize = 32f)
     {
         var img = NewPanel(name, parent, bg);
         var b = img.gameObject.AddComponent<Button>();
@@ -964,7 +1036,7 @@ public class PracticalUI : MonoBehaviour
         if (width > 0) le.preferredWidth = le.minWidth = width;
         le.preferredHeight = le.minHeight = height;
 
-        var t = NewText("Label", img.transform, label, 32, ReadableOn(bg), FontStyles.Bold, TextAlignmentOptions.Center);
+        var t = NewText("Label", img.transform, label, fontSize, ReadableOn(bg), FontStyles.Bold, TextAlignmentOptions.Center);
         Stretch(t.rectTransform, 20, 20, 8, 8);
         t.textWrappingMode = TextWrappingModes.Normal;
         return b;
