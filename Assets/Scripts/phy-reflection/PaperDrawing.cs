@@ -68,6 +68,18 @@ public class PaperDrawing : MonoBehaviour
         l.mesh.RecalculateBounds();
     }
 
+    /// <summary>A small arrowhead on a ray at 'at', pointing along 'dir' (the direction light travels).</summary>
+    public void Arrow(Vector3 at, Vector3 dir, float size = 0.006f)
+    {
+        dir.y = 0f;
+        if (dir.sqrMagnitude < 1e-8f) return;
+        dir.Normalize();
+        Vector3 side = Vector3.Cross(Vector3.up, dir);
+        Vector3 tip = Flat(at);
+        DrawLine(tip, tip - dir * size + side * size * 0.6f);
+        DrawLine(tip, tip - dir * size - side * size * 0.6f);
+    }
+
     /// <summary>A small round pencil dot (or a pin hole when 'hole' is true).</summary>
     public GameObject Dot(Vector3 p, bool hole = false)
     {

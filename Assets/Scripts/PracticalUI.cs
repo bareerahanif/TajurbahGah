@@ -78,7 +78,10 @@ public class PracticalUI : MonoBehaviour
     CanvasGroup _overlayGroup;
     bool _blocking;
     RectTransform _pauseDlg, _confirmDlg, _procDlg, _quizDlg, _resultDlg, _introDlg;
-    RectTransform _angleDlg, _infoDlg;
+    RectTransform _angleDlg, _infoDlg, _keypadDlg;
+    TextMeshProUGUI _keypadTitle, _keypadPrompt, _keypadValue;
+    string _keypadText = "";
+    Action<float> _keypadSubmit;
     TextMeshProUGUI _angleTitle, _anglePrompt, _angleValue, _infoTitle, _infoBody, _infoBtnLabel, _quizHeader;
     int _angle;
     Action<int> _angleSubmit;
@@ -166,6 +169,7 @@ public class PracticalUI : MonoBehaviour
         SetTip(_sTipKind, _sTip);
         SetNav(_sBack, _sNext, _sNextLabel);
         if (labelTarget) ShowLabel(labelTarget, _sLabelTitle, _sLabelBody, foundColor);
+        SetCompact(_compact);
 
         ThemeChanged?.Invoke();
         OpenThemePicker(_themeOrigin);      // stay in the picker so different themes can be tried
@@ -248,6 +252,17 @@ public class PracticalUI : MonoBehaviour
         _tipText.text = text;
     }
 
+    bool _compact;
+
+    /// <summary>Compact card: only the step title and buttons (hides the instruction text and progress bar), for close-up views.</summary>
+    public void SetCompact(bool compact)
+    {
+        _compact = compact;
+        if (_stepBody) _stepBody.gameObject.SetActive(!compact);
+        if (_progressParent) _progressParent.gameObject.SetActive(!compact);
+        if (_stepLabel) _stepLabel.gameObject.SetActive(!compact);
+    }
+
     public void SetNav(bool showBack, bool showNext, string nextLabel = "Next")
     {
         _sBack = showBack; _sNext = showNext; _sNextLabel = nextLabel;
@@ -274,6 +289,33 @@ public class PracticalUI : MonoBehaviour
         _angleValue.text = _angle + "\u00b0";
         _angleSubmit = onSubmit;
         OpenOverlay(_angleDlg, false);
+    }
+
+    /// <summary>A number keypad (digits and a decimal point), e.g. for entering a refractive index like 1.52.</summary>
+    public void ShowNumberInput(string title, string prompt, Action<float> onSubmit)
+    {
+        _keypadTitle.text = title;
+        _keypadPrompt.text = prompt;
+        _keypadText = "";
+        _keypadValue.text = "_";
+        _keypadSubmit = onSubmit;
+        OpenOverlay(_keypadDlg, false);
+    }
+
+    void KeypadPress(string key)
+    {
+        if (key == "back") { if (_keypadText.Length > 0) _keypadText = _keypadText.Substring(0, _keypadText.Length - 1); }
+        else if (key == ".") { if (!_keypadText.Contains(".") && _keypadText.Length < 6) _keypadText += _keypadText.Length == 0 ? "0." : "."; }
+        else if (_keypadText.Length < 6) _keypadText += key;
+        _keypadValue.text = _keypadText.Length > 0 ? _keypadText : "_";
+    }
+
+    void KeypadSubmit()
+    {
+        if (!float.TryParse(_keypadText, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v)) return;
+        var a = _keypadSubmit;
+        HideOverlays();
+        a?.Invoke(v);
     }
 
     /// <summary>A window with a title, rich text (e.g. a table) and one button.</summary>
@@ -502,7 +544,7 @@ public class PracticalUI : MonoBehaviour
         lv.childForceExpandHeight = false;
         var leftLE = left.gameObject.AddComponent<LayoutElement>();
         leftLE.flexibleWidth = 1;
-        leftLE.minHeight = 170;
+        leftLE.minHeight = 0;
 
         _stepLabel = NewText("StepLabel", left, "STEP 1 OF 5", 24, accent, FontStyles.Bold);
         _stepLabel.characterSpacing = 6;
@@ -675,6 +717,28 @@ public class PracticalUI : MonoBehaviour
         MakeButton("P5", arow, "+ 5", panelLight, 0, 96, () => ChangeAngle(5));
         MakeButton("Submit", _angleDlg, "Record this reading", accent, 0, 92, () => { var a = _angleSubmit; HideOverlays(); a?.Invoke(_angle); });
 
+        // ---- Number keypad ----
+        _keypadDlg = NewDialog("KeypadDialog", 820);
+        _keypadTitle = NewText("Title", _keypadDlg, "", 44, textMain, FontStyles.Bold, TextAlignmentOptions.Center);
+        _keypadPrompt = NewText("Prompt", _keypadDlg, "", 30, textMuted, FontStyles.Normal, TextAlignmentOptions.Center);
+        _keypadValue = NewText("Value", _keypadDlg, "_", 100, accent, FontStyles.Bold, TextAlignmentOptions.Center);
+        string[][] rows = { new[] { "7", "8", "9" }, new[] { "4", "5", "6" }, new[] { "1", "2", "3" }, new[] { ".", "0", "back" } };
+        foreach (var r in rows)
+        {
+            var row = NewRect("KeyRow", _keypadDlg);
+            var rh = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            rh.spacing = 12;
+            rh.childControlWidth = rh.childControlHeight = true;
+            rh.childForceExpandWidth = true;
+            rh.childForceExpandHeight = false;
+            foreach (var k in r)
+            {
+                string key = k;
+                MakeButton("Key" + k, row, k == "back" ? "Del" : k, panelLight, 0, 86, () => KeypadPress(key));
+            }
+        }
+        MakeButton("Submit", _keypadDlg, "Record", accent, 0, 90, KeypadSubmit);
+
         // ---- Info / table ----
         _infoDlg = NewDialog("InfoDialog", 1300);
         _infoTitle = NewText("Title", _infoDlg, "", 46, textMain, FontStyles.Bold, TextAlignmentOptions.Center);
@@ -725,7 +789,7 @@ public class PracticalUI : MonoBehaviour
     {
         _overlay.gameObject.SetActive(true);
         _overlay.SetAsLastSibling();
-        foreach (var d in new[] { _pauseDlg, _confirmDlg, _procDlg, _quizDlg, _resultDlg, _introDlg, _themeDlg, _angleDlg, _infoDlg })
+        foreach (var d in new[] { _pauseDlg, _confirmDlg, _procDlg, _quizDlg, _resultDlg, _introDlg, _themeDlg, _angleDlg, _infoDlg, _keypadDlg })
             d.gameObject.SetActive(d == dialog);
         _blocking = true;
         if (pauseGame && !IsPaused) { IsPaused = true; Time.timeScale = 0f; }

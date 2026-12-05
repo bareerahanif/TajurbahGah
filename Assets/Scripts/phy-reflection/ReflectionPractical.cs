@@ -55,6 +55,8 @@ public class ReflectionPractical : MonoBehaviour
     public float eyeDistance = 0.30f;
     [Tooltip("How much the eye-level view zooms in on the mirror so the images are easy to see")]
     [Range(1f, 4f)] public float eyeViewZoom = 2.2f;
+    [Tooltip("Tilts the eye-level view down a little so the mirror sits above the instruction card")]
+    [Range(0f, 10f)] public float eyePitchDown = 4f;
 
     [Header("Ending")]
     [Tooltip("Scene to open when the student ends or finishes, e.g. PracticalSelectScene. Empty = reload this scene.")]
@@ -183,6 +185,7 @@ public class ReflectionPractical : MonoBehaviour
     // dragging
     enum DragKind { None, Pin, Mirror, Line }
     DragKind _drag;
+    Vector2 _lastDragScreen;
     int _dragPin;
     PaperDrawing.Line _dragLine;
     Vector2 _lineStart, _lineDir;
@@ -721,11 +724,11 @@ public class ReflectionPractical : MonoBehaviour
                 if (ScreenDist(_mirror.position + Vector3.up * 0.02f, screen) < Px * 2f) _drag = DragKind.Mirror;
                 break;
             case Stage.PlaceP1P2:
-                { int k = PickPin(screen, 0, 1); if (k >= 0) { _drag = DragKind.Pin; _dragPin = k; } }
+                { int k = PickPin(screen, 0, 1); if (k >= 0) { _drag = DragKind.Pin; _dragPin = k; _lastDragScreen = screen; } }
                 break;
             case Stage.PlaceP3P4:
             case Stage.EyeView:
-                { int k = PickPin(screen, 2, 3); if (k >= 0) { _drag = DragKind.Pin; _dragPin = k; } }
+                { int k = PickPin(screen, 2, 3); if (k >= 0) { _drag = DragKind.Pin; _dragPin = k; _lastDragScreen = screen; } }
                 break;
             case Stage.RemoveItems: TapRemove(screen); break;
         }
@@ -739,11 +742,15 @@ public class ReflectionPractical : MonoBehaviour
             case DragKind.Pin:
                 if (_stage == Stage.EyeView)
                 {
+                    // Left/right = sideways across the line of sight (precise).
+                    // Up/down = further away or closer along the line of sight, so the pins can be spread apart.
                     Vector2 c = P(_pins[_dragPin].position);
-                    Vector2 look = (_img2 - _eye2).normalized;
+                    Vector2 look = (_img2 - _eye2).normalized;                     // from the eye towards the slab or mirror
                     Vector2 side = new Vector2(look.y, -look.x);
-                    p = c + side * Vector2.Dot(p - c, side);
+                    float dy = (screen.y - _lastDragScreen.y) * 0.00025f * (1080f / Mathf.Max(1, Screen.height));
+                    p = c + side * Vector2.Dot(p - c, side) + look * dy;
                 }
+                _lastDragScreen = screen;
                 _pins[_dragPin].SetPositionAndRotation(W(p), PaperRot());
                 break;
             case DragKind.Mirror:
@@ -787,6 +794,8 @@ public class ReflectionPractical : MonoBehaviour
                 break;
             case DragKind.Mirror: DropMirror(); break;
             case DragKind.Pin:
+                // Use where the pin actually is (it may have been held to sideways-only movement), not the raw finger position
+                p = P(_pins[_dragPin].position);
                 if (_stage == Stage.PlaceP1P2) DropP1P2(_dragPin, p);
                 else if (_stage == Stage.PlaceP3P4) DropP3P4Top(_dragPin, p);
                 else DropP3P4(_dragPin, p);
@@ -1256,25 +1265,21 @@ public class ReflectionPractical : MonoBehaviour
 
             Vector3 eye = W(eye2) + Vector3.up * eyeHeight;
             Vector3 look = W(cross + (-sight) * 0.05f) + Vector3.up * 0.012f;
-            Quaternion rot = Quaternion.LookRotation(look - eye, Vector3.up);
+            Quaternion rot = Quaternion.LookRotation(look - eye, Vector3.up) * Quaternion.Euler(eyePitchDown, 0, 0);
 
             yield return MoveCamera(eye, rot, cameraMoveTime * 0.8f);
             if (!_realMirror) ShowMirrorImages(zS);
+            HideClutter(true);
 
             // Zoom in on the mirror so the images are big enough to line up with
             _zoom = eyeViewZoom;
             _cam.fieldOfView = 2f * Mathf.Atan(Mathf.Tan(_baseFov * 0.5f * Mathf.Deg2Rad) / _zoom) * Mathf.Rad2Deg;
 
-            // Point out where the images are (they're inside the mirror, behind the glass)
-            if (_imageMarker) Destroy(_imageMarker);
-            _imageMarker = new GameObject("ImageMarker");
-            _imageMarker.transform.position = W(img2) + Vector3.up * 0.03f;
-            _ui.ShowLabel(_imageMarker.transform, "Images of P<sub>1</sub> and P<sub>2</sub>",
-                "These are IN the mirror. Line the blue pins up with these, not with the real red pins outside the mirror.", _ui.foundColor);
+            _ui.SetCompact(true);
             _stage = Stage.EyeView;
             Set(8, "Fix pins P<sub>3</sub> and P<sub>4</sub>" + ReadingTag,
                 "You're looking into the mirror. Find the <b>images</b> of the red pins in it. Drag the <color=#3C64E0><b>blue</b></color> pins sideways until P<sub>3</sub>, P<sub>4</sub> and both images look like one straight line.",
-                PracticalUI.TipKind.Tip, "Look INSIDE the mirror. Line up the FEET (bottoms) of the pins and images to avoid parallax error. Zoom in to check.");
+                PracticalUI.TipKind.Tip, "Drag left/right to line up with the IMAGES in the mirror. Drag up/down to move a pin further or closer.");
             _ui.SetNav(false, true, "They're in line");
         }
     }
@@ -1319,8 +1324,30 @@ public class ReflectionPractical : MonoBehaviour
         if (_normalLine != null) _imageLines.Add(_draw.DrawLine(W(Reflect(P(_normalLine.a), zS)), W(Reflect(P(_normalLine.b), zS))));
     }
 
+    readonly List<Renderer> _hiddenClutter = new List<Renderer>();
+
+    /// <summary>Hides the spare apparatus (pin cushion, pencil, ruler, protractor) so it can't block the eye-level view.</summary>
+    void HideClutter(bool hide)
+    {
+        if (hide)
+        {
+            foreach (var t in new[] { _pinTray, _pencil, _ruler, _protractor })
+            {
+                if (!t) continue;
+                foreach (var r in t.GetComponentsInChildren<Renderer>())
+                    if (r.enabled) { r.enabled = false; _hiddenClutter.Add(r); }
+            }
+        }
+        else
+        {
+            foreach (var r in _hiddenClutter) if (r) r.enabled = true;
+            _hiddenClutter.Clear();
+        }
+    }
+
     void ClearMirrorImages()
     {
+        HideClutter(false);
         foreach (var g in _images) if (g) Destroy(g);
         _images.Clear();
         foreach (var l in _imageLines) if (l != null) _draw.Remove(l.go);
@@ -1355,7 +1382,7 @@ public class ReflectionPractical : MonoBehaviour
         // P4 should be the one further from the mirror
         if (_P3.y < _P4.y) { var tmp = _pins[2]; _pins[2] = _pins[3]; _pins[3] = tmp; var tp = _P3; _P3 = _P4; _P4 = tp; }
         _cur.p34 = Vector2.Distance(_P3, _P4);
-        if (_cur.p34 < 0.02f) { Hint("P<sub>3</sub> and P<sub>4</sub> are too close together to draw a line through them. Move them further apart."); return; }
+        if (_cur.p34 < 0.02f) { Hint("P<sub>3</sub> and P<sub>4</sub> are too close together. Drag one of them UP (further away) or DOWN (closer) to spread them about 5 cm apart."); return; }
 
         // How far are P3/P4 from the line of the images (correct) and from the line to the REAL pins (common mistake)?
         float toImages = Mathf.Max(PerpDist(_P3, _img1, _img2), PerpDist(_P4, _img1, _img2));
@@ -1373,6 +1400,7 @@ public class ReflectionPractical : MonoBehaviour
             return;
         }
         _ui.HideLabel();
+        _ui.SetCompact(false);
         if (_imageMarker) Destroy(_imageMarker);
 
         _stage = Stage.Busy;

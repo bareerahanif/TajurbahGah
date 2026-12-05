@@ -21,6 +21,14 @@ using UnityEditor.SceneManagement;
 /// </summary>
 public class ReflectionApparatusBuilder : MonoBehaviour
 {
+    public enum Kit { PlaneMirror, GlassSlab }
+
+    [Header("Which practical")]
+    [Tooltip("PlaneMirror = Laws of Reflection. GlassSlab = Laws of Refraction.")]
+    public Kit kit = Kit.PlaneMirror;
+    [Tooltip("Glass slab size in metres: length, height (thickness), width")]
+    public Vector3 slabSize = new Vector3(0.10f, 0.02f, 0.06f);
+
     [Header("Colours")]
     public Color boardColor = new Color32(196, 150, 98, 255);
     public Color paperColor = new Color32(250, 250, 246, 255);
@@ -55,7 +63,8 @@ public class ReflectionApparatusBuilder : MonoBehaviour
         var paper = BuildPaper(board);
         BuildDrawingPins(paper);
         BuildPinTray(board);
-        var mirror = BuildMirror(board);
+        if (kit == Kit.GlassSlab) BuildGlassSlab(board);
+        else BuildMirror(board);
         var prot = BuildProtractor(board);
         var ruler = BuildRuler(board);
         BuildPencil(board);
@@ -147,6 +156,31 @@ public class ReflectionApparatusBuilder : MonoBehaviour
         col.center = new Vector3(0, len * 0.5f, 0);
         col.height = len + 0.006f;
         col.radius = 0.004f;
+        return root;
+    }
+
+    Transform BuildGlassSlab(Transform board)
+    {
+        // Rectangular glass slab, lying flat. Pivot = centre of its bottom face.
+        var root = new GameObject("GlassSlab").transform;
+        root.SetParent(transform, false);
+        // Starts on the board behind the paper
+        root.localPosition = new Vector3(0, boardSize.y + 0.0004f, paperSize.y * 0.5f + 0.035f);
+
+        // Clear glass with the faint green tint real slabs have, and slightly greener edges
+        Box("Glass", root, slabSize, new Vector3(0, slabSize.y * 0.5f, 0),
+            Mat(new Color(0.80f, 0.95f, 0.92f, 0.22f), 0.96f, 0f, true));
+        // Thin edge strips so the outline of the slab is easy to see
+        var edgeMat = Mat(new Color(0.55f, 0.80f, 0.74f, 0.55f), 0.9f, 0f, true);
+        float hx = slabSize.x * 0.5f, hz = slabSize.z * 0.5f, e = 0.0012f, h = slabSize.y;
+        Box("EdgeBack", root, new Vector3(slabSize.x, h, e), new Vector3(0, h * 0.5f, hz - e * 0.5f), edgeMat);
+        Box("EdgeFront", root, new Vector3(slabSize.x, h, e), new Vector3(0, h * 0.5f, -hz + e * 0.5f), edgeMat);
+        Box("EdgeLeft", root, new Vector3(e, h, slabSize.z), new Vector3(-hx + e * 0.5f, h * 0.5f, 0), edgeMat);
+        Box("EdgeRight", root, new Vector3(e, h, slabSize.z), new Vector3(hx - e * 0.5f, h * 0.5f, 0), edgeMat);
+
+        var col = root.gameObject.AddComponent<BoxCollider>();
+        col.center = new Vector3(0, h * 0.5f, 0);
+        col.size = slabSize;
         return root;
     }
 
@@ -611,8 +645,9 @@ public class ReflectionApparatusBuilder : MonoBehaviour
         if (transform.childCount == 0) Build();
         const string folder = "Assets/Generated";
         if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets", "Generated");
-        string dataPath = folder + "/ReflectionApparatus_Data.asset";
-        string prefabPath = folder + "/ReflectionApparatus.prefab";
+        string baseName = kit == Kit.GlassSlab ? "RefractionApparatus" : "ReflectionApparatus";
+        string dataPath = folder + "/" + baseName + "_Data.asset";
+        string prefabPath = folder + "/" + baseName + ".prefab";
 
         // Put every generated mesh, material and texture into one asset file so the prefab can reference them
         var container = ScriptableObject.CreateInstance<ScriptableObject>();
