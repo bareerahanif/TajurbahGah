@@ -1036,9 +1036,19 @@ public class PracticalUI : MonoBehaviour
         if (width > 0) le.preferredWidth = le.minWidth = width;
         le.preferredHeight = le.minHeight = height;
 
+        float pad = width > 0 && width < 260 ? 12f : 20f;
         var t = NewText("Label", img.transform, label, fontSize, ReadableOn(bg), FontStyles.Bold, TextAlignmentOptions.Center);
-        Stretch(t.rectTransform, 20, 20, 8, 8);
-        t.textWrappingMode = TextWrappingModes.Normal;
+        Stretch(t.rectTransform, pad, pad, 6, 6);
+        // single words never break in the middle; long sentences may wrap onto two lines
+        bool oneWord = label.IndexOf(' ') < 0 && label.IndexOf('\n') < 0;
+        t.textWrappingMode = oneWord ? TextWrappingModes.NoWrap : TextWrappingModes.Normal;
+        if (width > 0)
+        {
+            // grow the button if the label would not fit (different fonts / screen sizes)
+            float need = t.GetPreferredValues(label, 9999f, height).x + pad * 2f + 4f;
+            if (oneWord && need > width) le.preferredWidth = le.minWidth = need;
+            else if (oneWord) { t.enableAutoSizing = true; t.fontSizeMax = fontSize; t.fontSizeMin = fontSize * 0.7f; }
+        }
         return b;
     }
 
