@@ -1270,6 +1270,13 @@ public class ReflectionPractical : MonoBehaviour
             yield return MoveCamera(eye, rot, cameraMoveTime * 0.8f);
             if (!_realMirror) ShowMirrorImages(zS);
             HideClutter(true);
+            SetMirrorGlassClear(true);
+
+            // A small ring around where the images are (seen in the mirror)
+            if (_imageMarker) Destroy(_imageMarker);
+            _imageMarker = new GameObject("ImageMarker");
+            _imageMarker.transform.position = W(img2) + Vector3.up * 0.012f;
+            _ui.ShowFocusRing(_imageMarker.transform, Vector3.zero, "Images");
 
             // Zoom in on the mirror so the images are big enough to line up with
             _zoom = eyeViewZoom;
@@ -1345,9 +1352,34 @@ public class ReflectionPractical : MonoBehaviour
         }
     }
 
+    Material _frontGlassMat;
+    Color _frontGlassColor;
+
+    /// <summary>While looking into the mirror, make its front glass nearly clear so the reflection is crisp.</summary>
+    void SetMirrorGlassClear(bool clear)
+    {
+        var fg = _mirror ? _mirror.Find("FrontGlass") : null;
+        if (!fg) return;
+        var r = fg.GetComponent<Renderer>();
+        if (!r) return;
+        if (clear)
+        {
+            _frontGlassMat = r.material;
+            _frontGlassColor = _frontGlassMat.HasProperty("_BaseColor") ? _frontGlassMat.GetColor("_BaseColor") : _frontGlassMat.color;
+            if (_frontGlassMat.HasProperty("_BaseColor")) _frontGlassMat.SetColor("_BaseColor", new Color(0.9f, 0.95f, 0.95f, 0.05f));
+        }
+        else if (_frontGlassMat && _frontGlassMat.HasProperty("_BaseColor"))
+        {
+            _frontGlassMat.SetColor("_BaseColor", _frontGlassColor);
+            _frontGlassMat = null;
+        }
+    }
+
     void ClearMirrorImages()
     {
         HideClutter(false);
+        SetMirrorGlassClear(false);
+        _ui.HideFocusRing();
         foreach (var g in _images) if (g) Destroy(g);
         _images.Clear();
         foreach (var l in _imageLines) if (l != null) _draw.Remove(l.go);
@@ -1469,6 +1501,13 @@ public class ReflectionPractical : MonoBehaviour
             StartLine(_P4, d, t, _ =>
             {
                 _readingLabels.Add(_draw.Label("B", W(_P4 - d * 0.008f)));
+                // If the reflected ray doesn't meet MM' exactly at O, mark where it does (O')
+                if (_cur.pointShift > 0.0005f)
+                {
+                    _readingLabels.Add(_draw.Dot(W(_Oprime)));
+                    float side = _Oprime.x < _O.x ? -1f : 1f;
+                    _readingLabels.Add(_draw.Label("O\u2032", W(_Oprime + new Vector2(side * 0.009f, 0.007f)), 0.06f));
+                }
                 GoMeasure();
             });
         }
@@ -1482,8 +1521,13 @@ public class ReflectionPractical : MonoBehaviour
         _wrongTries = 0;
         Vector2 v = _P4 - _Oprime;
         _cur.rTrue = AngleFromNormal(v);
-        Set(10, "Measure angle <i>r</i>" + ReadingTag, "Read where the reflected ray OB crosses the protractor's scale, then work out its angle from the normal.",
-            PracticalUI.TipKind.Tip, "The normal is at 90° on the protractor. angle <i>r</i> is how far OB is from it.");
+        bool off = _cur.pointShift > 0.0005f;
+        Set(10, "Measure angle <i>r</i>" + ReadingTag,
+            off ? $"The protractor is centred at <b>O\u2032</b>, where your ray OB meets MM\u2032. Read where OB crosses the scale, then work out its angle from the normal (the 90\u00b0 line)."
+                : "Read where the reflected ray OB crosses the protractor's scale, then work out its angle from the normal.",
+            PracticalUI.TipKind.Tip,
+            off ? $"OB meets MM\u2032 {_cur.pointShift * 1000f:0} mm from O because P<sub>3</sub> and P<sub>4</sub> weren't perfectly in line. That's a small, normal error."
+                : "The normal is at 90° on the protractor. Angle <i>r</i> is how far OB is from it.");
         StartCoroutine(Routine());
         IEnumerator Routine()
         {

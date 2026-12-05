@@ -1302,6 +1302,9 @@ public class RefractionPractical : MonoBehaviour
         }
 
         if (_imageMarker) Destroy(_imageMarker);
+        _imageMarker = new GameObject("ImageMarker");
+        _imageMarker.transform.position = W(P(_pins[1].position) + shift) + Vector3.up * 0.008f;
+        _ui.ShowFocusRing(_imageMarker.transform, Vector3.zero, "Through the glass");
     }
 
     GameObject PinPiece(Vector3 basePos, float from, float to, float radius, Material m)
@@ -1408,6 +1411,7 @@ public class RefractionPractical : MonoBehaviour
     {
         SetSlabClear(false);
         HideClutter(false);
+        _ui.HideFocusRing();
         foreach (var g in _eyeParts) if (g) Destroy(g);
         _eyeParts.Clear();
         foreach (var r in _hiddenPinParts) if (r) r.enabled = true;

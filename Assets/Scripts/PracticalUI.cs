@@ -102,6 +102,10 @@ public class PracticalUI : MonoBehaviour
     Action _resultRestart, _resultFinish;
 
     Rect _lastSafe;
+    RectTransform _ring;
+    TextMeshProUGUI _ringCaption;
+    Transform _ringTarget;
+    Vector3 _ringOffset;
     RectTransform _label, _labelPointer;
     TextMeshProUGUI _labelTitle, _labelBody;
     Image _labelImg, _labelPointerImg, _labelStripe;
@@ -147,6 +151,7 @@ public class PracticalUI : MonoBehaviour
         BuildTopBar();
         BuildBottom();
         BuildLabel();
+        BuildRing();
         BuildOverlay();
     }
 
@@ -155,6 +160,9 @@ public class PracticalUI : MonoBehaviour
     {
         bool hudOn = _hud && _hud.gameObject.activeSelf;
         Transform labelTarget = _labelTarget;
+        Transform ringTarget = _ringTarget;
+        Vector3 ringOffset = _ringOffset;
+        string ringCaption = _ringCaption ? _ringCaption.text : "";
 
         if (_pop != null) { StopCoroutine(_pop); _pop = null; }
         HideOverlays();
@@ -170,6 +178,7 @@ public class PracticalUI : MonoBehaviour
         SetNav(_sBack, _sNext, _sNextLabel);
         if (labelTarget) ShowLabel(labelTarget, _sLabelTitle, _sLabelBody, foundColor);
         SetCompact(_compact);
+        if (ringTarget) ShowFocusRing(ringTarget, ringOffset, ringCaption);
 
         ThemeChanged?.Invoke();
         OpenThemePicker(_themeOrigin);      // stay in the picker so different themes can be tried
@@ -192,6 +201,7 @@ public class PracticalUI : MonoBehaviour
     {
         if (Screen.safeArea != _lastSafe) ApplySafeArea();
         UpdateLabel();
+        UpdateRing();
     }
 
     // =========================== public API ==============================
@@ -200,6 +210,22 @@ public class PracticalUI : MonoBehaviour
     {
         _hud.gameObject.SetActive(show);
         if (!show) HideOverlays();
+    }
+
+    /// <summary>A small pulsing ring on the screen around a point in the scene, with a one-word caption. Doesn't cover much.</summary>
+    public void ShowFocusRing(Transform target, Vector3 worldOffset, string caption)
+    {
+        _ringTarget = target;
+        _ringOffset = worldOffset;
+        _ringCaption.text = caption;
+        _ring.gameObject.SetActive(true);
+        UpdateRing();
+    }
+
+    public void HideFocusRing()
+    {
+        _ringTarget = null;
+        if (_ring) _ring.gameObject.SetActive(false);
     }
 
     /// <summary>Shows a name card floating above an object in the scene.</summary>
@@ -1072,6 +1098,56 @@ public class PracticalUI : MonoBehaviour
         ptr.SetAsFirstSibling();
 
         _label.gameObject.SetActive(false);
+    }
+
+    void BuildRing()
+    {
+        _ring = NewRect("FocusRing", _hud);
+        _ring.anchorMin = _ring.anchorMax = new Vector2(0.5f, 0.5f);
+        _ring.sizeDelta = new Vector2(110, 110);
+        var img = _ring.gameObject.AddComponent<Image>();
+        img.sprite = MakeRingSprite(128, 7);
+        img.color = highlightColor;
+        img.raycastTarget = false;
+        _ringCaption = NewText("Caption", _ring, "", 24, highlightColor, FontStyles.Bold, TextAlignmentOptions.Center);
+        var crt = _ringCaption.rectTransform;
+        crt.anchorMin = crt.anchorMax = new Vector2(0.5f, 0f);
+        crt.pivot = new Vector2(0.5f, 1f);
+        crt.anchoredPosition = new Vector2(0, -6);
+        crt.sizeDelta = new Vector2(320, 34);
+        _ringCaption.textWrappingMode = TextWrappingModes.NoWrap;
+        _ring.gameObject.SetActive(false);
+    }
+
+    void UpdateRing()
+    {
+        if (!_ring || !_ring.gameObject.activeSelf) return;
+        if (!_ringTarget) { HideFocusRing(); return; }
+        Camera cam = Camera.main ? Camera.main : FindFirstObjectByType<Camera>();
+        if (!cam) return;
+        Vector3 sp = cam.WorldToScreenPoint(_ringTarget.position + _ringOffset);
+        if (sp.z < 0f) { _ring.localScale = Vector3.zero; return; }
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(_hud, sp, null, out Vector2 local);
+        _ring.anchoredPosition = local;
+        float k = 1f + Mathf.Sin(Time.unscaledTime * 4f) * 0.08f;
+        _ring.localScale = Vector3.one * k;
+    }
+
+    static Sprite MakeRingSprite(int size, int thickness)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Ring" };
+        var px = new Color32[size * size];
+        float r = size * 0.5f - 2f, c = size * 0.5f;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(c, c));
+                float a = Mathf.Clamp01(thickness * 0.5f - Mathf.Abs(d - (r - thickness * 0.5f)) + 0.5f);
+                px[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+            }
+        tex.SetPixels32(px);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
     }
 
     void UpdateLabel()
